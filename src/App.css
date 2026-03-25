@@ -1,38 +1,60 @@
+/* Inventory Management - Clemson Purple Theme */
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	padding: 0;
+	background-color: #f5f3f7;
+	font-family: "Inter", "Roboto", "Helvetica", "Arial", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
 .App {
-  text-align: center;
+	min-height: 100vh;
+	background-color: #f5f3f7;
 }
 
-.App-logo {
-  height: 40vmin;
-  pointer-events: none;
+/* Scrollbar styling */
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .App-logo {
-    animation: App-logo-spin infinite 20s linear;
-  }
+::-webkit-scrollbar-track {
+	background: transparent;
 }
 
-.App-header {
-  background-color: #282c34;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(10px + 2vmin);
-  color: white;
+::-webkit-scrollbar-thumb {
+	background: #b0bec5;
+	border-radius: 3px;
 }
 
-.App-link {
-  color: #61dafb;
+::-webkit-scrollbar-thumb:hover {
+	background: #90a4ae;
 }
 
-@keyframes App-logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+/* Focus styles for accessibility */
+*:focus-visible {
+	outline: 2px solid #522d80;
+	outline-offset: 2px;
+}
+
+/* Selection color */
+::selection {
+	background-color: #d1c4e9;
+	color: #000000;
+}
+
+/* Link styles */
+a {
+	color: #522d80;
+	text-decoration: none;
+}
+
+a:hover {
+	color: #3d2160;
 }

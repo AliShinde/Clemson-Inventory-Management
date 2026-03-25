@@ -1,0 +1,712 @@
+import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import Box from "@mui/material/Box";
+import { DataGrid, GridColDef, GridRowSelectionModel } from "@mui/x-data-grid";
+import {
+	Button,
+	Modal,
+	Alert,
+	TextField,
+	Stack,
+	Paper,
+	Typography,
+	InputAdornment,
+	Checkbox,
+	FormControlLabel,
+	Divider,
+} from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
+import ShoppingCartCheckoutIcon from "@mui/icons-material/ShoppingCartCheckout";
+import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import RefreshIcon from "@mui/icons-material/Refresh";
+
+interface RowData {
+	id: string;
+	ItemNumber?: string;
+	LotNumber?: string;
+	ProductName?: string;
+	ExpiryDate?: Date;
+	Quantity?: Number;
+	Location?: string;
+	"Received By"?: string;
+	Supplier?: string;
+	CLIAA?: boolean;
+}
+
+interface NewEntryData {
+	itemNumber: string;
+	lotNumber: string;
+	productName: string;
+	expiryDate: string;
+	quantity: number | string;
+	location: string;
+	receivedBy: string;
+	supplier: string;
+	cliaa: boolean;
+}
+
+export default function ViewForm() {
+	// Get location state for auto-opening create modal
+	const location = useLocation();
+	const navigate = useNavigate();
+	// Data fetching state
+	const [data, setData] = useState<RowData[]>([]);
+
+	// 2. State to store the IDs of the selected rows
+	const [rowSelectionModel, setRowSelectionModel] =
+		useState<GridRowSelectionModel>({
+			type: "include",
+			ids: new Set<string>(),
+		});
+	const [selectedRows, setSelectedRows] = useState<RowData[]>([]);
+	// Modal open and close state
+	const [open, setOpen] = useState(false);
+	// Create entry modal state
+	const [createOpen, setCreateOpen] = useState(false);
+	const [newEntry, setNewEntry] = useState<NewEntryData>({
+		itemNumber: "",
+		lotNumber: "",
+		productName: "",
+		expiryDate: "",
+		quantity: "",
+		location: "",
+		receivedBy: "",
+		supplier: "",
+		cliaa: false,
+	});
+	// Error alert state
+	const [errorMessage, setErrorMessage] = useState<string | null>(null);
+	const [createErrorMessage, setCreateErrorMessage] = useState<string | null>(
+		null,
+	);
+	// Search state
+	const [searchQuery, setSearchQuery] = useState<string>("");
+	const handleOpen = () => setOpen(true);
+	const handleClose = () => {
+		setOpen(false);
+		setErrorMessage(null);
+	};
+	const handleCreateOpen = () => setCreateOpen(true);
+	const handleCreateClose = () => {
+		setCreateOpen(false);
+		setCreateErrorMessage(null);
+		setNewEntry({
+			itemNumber: "",
+			lotNumber: "",
+			productName: "",
+			expiryDate: "",
+			quantity: "",
+			location: "",
+			receivedBy: "",
+			supplier: "",
+			cliaa: false,
+		});
+	};
+
+	useEffect(() => {
+		fetch("http://localhost:5000/api/inventoryDisplay")
+			.then((response) => response.json())
+			.then((json) => setData(json.items));
+	}, []);
+
+	// Auto-open create modal if navigated from MainPage with openCreate state
+	useEffect(() => {
+		if (location.state?.openCreate) {
+			setCreateOpen(true);
+			// Clear the state so it doesn't reopen on refresh
+			window.history.replaceState({}, document.title);
+		}
+	}, [location.state]);
+
+	const cols: GridColDef[] = [
+		{ field: "id", headerName: "ID", flex: 1 },
+		{ field: "ItemNumber", headerName: "Item #", width: 90 },
+		{ field: "LotNumber", headerName: "Lot #", width: 130 },
+		{ field: "ProductName", headerName: "Product", flex: 1, minWidth: 150 },
+		{
+			field: "ExpiryDate",
+			headerName: "Expiry",
+			width: 110,
+			valueFormatter: (value: any) => {
+				if (!value) return "";
+				return new Date(value).toLocaleDateString();
+			},
+		},
+		{ field: "Quantity", headerName: "Qty", width: 70 },
+		{ field: "Location", headerName: "Location", width: 100 },
+		{ field: "Received By", headerName: "Received By", width: 120 },
+		{ field: "Supplier", headerName: "Supplier", width: 130 },
+		{
+			field: "CLIAA",
+			headerName: "CLIAA",
+			width: 70,
+			renderCell: (params: any) => (params.value ? "Yes" : "No"),
+		},
+	];
+
+	const modalCols: GridColDef[] = [
+		{ field: "id", headerName: "ID", flex: 1 },
+		{ field: "ProductName", headerName: "Product", flex: 1 },
+		{ field: "LotNumber", headerName: "Lot #", width: 120 },
+		{
+			field: "ExpiryDate",
+			headerName: "Expiry",
+			width: 110,
+			valueFormatter: (value: any) => {
+				if (!value) return "";
+				return new Date(value).toLocaleDateString();
+			},
+		},
+		{
+			field: "Quantity",
+			headerName: "Checkout Qty",
+			width: 120,
+			editable: true,
+		},
+	];
+
+	const combinedClick = () => {
+		handleSelection();
+		handleOpen();
+	};
+	const handleSelection = () => {
+		// 3. Filter the original data using the selected IDs
+		const selectedIds =
+			rowSelectionModel.type === "include"
+				? Array.from(rowSelectionModel.ids)
+				: [];
+		const selectedRowsData = data
+			.filter((row) => selectedIds.includes(row.id))
+			.map((row) => ({
+				...row,
+				Quantity: 0,
+			}));
+		setSelectedRows(selectedRowsData);
+	};
+
+	const updateCheckOut = async (newRows: RowData[]) => {
+		const checkOutItems = newRows.map((row) => ({
+			lotNumber: row.LotNumber,
+			expiryDate: row.ExpiryDate,
+			checkOutQty: row.Quantity,
+		}));
+		try {
+			setErrorMessage(null);
+			const response = await fetch(
+				"http://localhost:5000/api/inventoryUpdate",
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ items: checkOutItems }),
+				},
+			);
+			if (!response.ok) {
+				const errorData = await response.json();
+				const message = errorData.error || "Failed to update";
+				setErrorMessage(message);
+				// Reset all quantities to 0
+				setSelectedRows((prev) =>
+					prev.map((row) => ({
+						...row,
+						Quantity: 0,
+					})),
+				);
+				return;
+			}
+			const result = await response.json();
+			// Refresh main page and close modal
+			const updatedRes = await fetch(
+				"http://localhost:5000/api/inventoryDisplay",
+			);
+			const json = await updatedRes.json();
+			setData(json.items);
+			handleClose();
+		} catch (e) {
+			const message =
+				e instanceof Error ? e.message : "Error occurred in update";
+			setErrorMessage(message);
+			// Reset all quantities to 0
+			setSelectedRows((prev) =>
+				prev.map((row) => ({
+					...row,
+					Quantity: 0,
+				})),
+			);
+		}
+	};
+
+	const createNewEntry = async () => {
+		try {
+			setCreateErrorMessage(null);
+
+			// Validate fields
+			if (
+				!newEntry.itemNumber ||
+				!newEntry.lotNumber ||
+				!newEntry.productName ||
+				!newEntry.expiryDate ||
+				newEntry.quantity === "" ||
+				!newEntry.location ||
+				!newEntry.receivedBy ||
+				!newEntry.supplier
+			) {
+				setCreateErrorMessage("All fields are required");
+				return;
+			}
+
+			const response = await fetch(
+				"http://localhost:5000/api/inventoryCreate",
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						itemNumber: newEntry.itemNumber,
+						lotNumber: newEntry.lotNumber,
+						productName: newEntry.productName,
+						expiryDate: newEntry.expiryDate,
+						quantity: Number(newEntry.quantity),
+						location: newEntry.location,
+						receivedBy: newEntry.receivedBy,
+						supplier: newEntry.supplier,
+						cliaa: newEntry.cliaa,
+					}),
+				},
+			);
+
+			if (!response.ok) {
+				const errorData = await response.json();
+				const message = errorData.error || "Failed to create item";
+				setCreateErrorMessage(message);
+				return;
+			}
+
+			// Refresh main page and close modal
+			const updatedRes = await fetch(
+				"http://localhost:5000/api/inventoryDisplay",
+			);
+			const json = await updatedRes.json();
+			setData(json.items);
+			handleCreateClose();
+		} catch (e) {
+			const message =
+				e instanceof Error
+					? e.message
+					: "Error occurred while creating item";
+			setCreateErrorMessage(message);
+		}
+	};
+
+	const style = {
+		position: "absolute",
+		top: "50%",
+		left: "50%",
+		transform: "translate(-50%, -50%)",
+		width: "90%",
+		maxWidth: 560,
+		maxHeight: "80vh",
+		overflow: "auto",
+		bgcolor: "background.paper",
+		border: "none",
+		borderRadius: 2,
+		boxShadow: "0 8px 30px rgba(0, 77, 64, 0.15)",
+		p: 3,
+	};
+
+	const refreshData = async () => {
+		const res = await fetch("http://localhost:5000/api/inventoryDisplay");
+		const json = await res.json();
+		setData(json.items);
+	};
+
+	return (
+		<Box
+			sx={{
+				display: "flex",
+				flexDirection: "column",
+				height: "calc(100vh - 48px)",
+			}}>
+			{/* Compact Toolbar */}
+			<Paper
+				elevation={0}
+				sx={{
+					px: 2,
+					py: 1,
+					borderRadius: 0,
+					borderBottom: "1px solid #E0E8E7",
+					backgroundColor: "#FFFFFF",
+					display: "flex",
+					alignItems: "center",
+					gap: 1,
+					flexWrap: "wrap",
+				}}>
+				<Button
+					onClick={() => navigate("/")}
+					size="small"
+					color="secondary"
+					startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}>
+					Back
+				</Button>
+				<Divider
+					orientation="vertical"
+					flexItem
+					sx={{ mx: 0.5 }}
+				/>
+				<Button
+					onClick={handleCreateOpen}
+					size="small"
+					variant="contained"
+					color="primary"
+					startIcon={<AddCircleOutlineIcon sx={{ fontSize: 16 }} />}>
+					Create
+				</Button>
+				<Button
+					onClick={combinedClick}
+					size="small"
+					variant="outlined"
+					color="primary"
+					startIcon={
+						<ShoppingCartCheckoutIcon sx={{ fontSize: 16 }} />
+					}>
+					Check Out
+				</Button>
+				<Button
+					onClick={refreshData}
+					size="small"
+					color="secondary"
+					startIcon={<RefreshIcon sx={{ fontSize: 16 }} />}>
+					Refresh
+				</Button>
+				<TextField
+					placeholder="Search product..."
+					variant="outlined"
+					size="small"
+					value={searchQuery}
+					onChange={(e) => setSearchQuery(e.target.value)}
+					InputProps={{
+						startAdornment: (
+							<InputAdornment position="start">
+								<SearchIcon
+									sx={{ color: "#90A4AE", fontSize: 18 }}
+								/>
+							</InputAdornment>
+						),
+					}}
+					sx={{
+						ml: "auto",
+						minWidth: 220,
+						"& .MuiOutlinedInput-root": {
+							height: 34,
+							fontSize: 13,
+						},
+					}}
+				/>
+			</Paper>
+			{/* Checkout Modal */}
+			<Modal
+				open={open}
+				onClose={handleClose}>
+				<Box sx={style}>
+					<Typography
+						variant="h6"
+						sx={{
+							color: "#263238",
+							mb: 2,
+							display: "flex",
+							alignItems: "center",
+							gap: 1,
+						}}>
+						<ShoppingCartCheckoutIcon sx={{ color: "#522D80" }} />{" "}
+						Check Out
+					</Typography>
+					{errorMessage && (
+						<Alert
+							severity="error"
+							sx={{ mb: 2 }}
+							onClose={() => setErrorMessage(null)}>
+							{errorMessage}
+						</Alert>
+					)}
+					{selectedRows.length > 0 ? (
+						<DataGrid
+							rows={selectedRows}
+							columns={modalCols}
+							autoHeight
+							hideFooter
+							columnVisibilityModel={{ id: false }}
+							processRowUpdate={(newRow) => {
+								setSelectedRows((prev) =>
+									prev.map((row) =>
+										row.id === newRow.id ? newRow : row,
+									),
+								);
+								return newRow;
+							}}
+							sx={{ border: "1px solid #E0E8E7", fontSize: 13 }}
+						/>
+					) : (
+						<Typography sx={{ color: "#90A4AE", py: 2 }}>
+							No items selected
+						</Typography>
+					)}
+					<Stack
+						direction="row"
+						spacing={1.5}
+						sx={{ mt: 2, justifyContent: "flex-end" }}>
+						<Button
+							onClick={handleClose}
+							size="small"
+							color="secondary">
+							Cancel
+						</Button>
+						<Button
+							onClick={() => updateCheckOut(selectedRows)}
+							size="small"
+							variant="contained"
+							color="primary">
+							Confirm Checkout
+						</Button>
+					</Stack>
+				</Box>
+			</Modal>
+			{/* Create Entry Modal */}
+			<Modal
+				open={createOpen}
+				onClose={handleCreateClose}>
+				<Box sx={style}>
+					<Typography
+						variant="h6"
+						sx={{
+							color: "#263238",
+							mb: 2,
+							display: "flex",
+							alignItems: "center",
+							gap: 1,
+						}}>
+						<AddCircleOutlineIcon sx={{ color: "#522D80" }} />{" "}
+						Create New Entry
+					</Typography>
+					{createErrorMessage && (
+						<Alert
+							severity="error"
+							sx={{ mb: 2 }}
+							onClose={() => setCreateErrorMessage(null)}>
+							{createErrorMessage}
+						</Alert>
+					)}
+					<Stack spacing={2}>
+						<Stack
+							direction="row"
+							spacing={2}>
+							<TextField
+								label="Item Number"
+								value={newEntry.itemNumber}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										itemNumber: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+							<TextField
+								label="Lot Number"
+								value={newEntry.lotNumber}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										lotNumber: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+						</Stack>
+						<TextField
+							label="Product Name"
+							value={newEntry.productName}
+							onChange={(e) =>
+								setNewEntry({
+									...newEntry,
+									productName: e.target.value,
+								})
+							}
+							fullWidth
+							required
+							size="small"
+						/>
+						<Stack
+							direction="row"
+							spacing={2}>
+							<TextField
+								label="Expiry Date"
+								type="date"
+								value={newEntry.expiryDate}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										expiryDate: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+								InputLabelProps={{ shrink: true }}
+							/>
+							<TextField
+								label="Quantity"
+								type="number"
+								value={newEntry.quantity}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										quantity: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+						</Stack>
+						<Stack
+							direction="row"
+							spacing={2}>
+							<TextField
+								label="Location"
+								value={newEntry.location}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										location: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+							<TextField
+								label="Supplier"
+								value={newEntry.supplier}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										supplier: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+						</Stack>
+						<TextField
+							label="Received By"
+							value={newEntry.receivedBy}
+							onChange={(e) =>
+								setNewEntry({
+									...newEntry,
+									receivedBy: e.target.value,
+								})
+							}
+							fullWidth
+							required
+							size="small"
+						/>
+						<FormControlLabel
+							control={
+								<Checkbox
+									checked={newEntry.cliaa}
+									onChange={(e) =>
+										setNewEntry({
+											...newEntry,
+											cliaa: e.target.checked,
+										})
+									}
+									size="small"
+								/>
+							}
+							label="CLIAA Certified"
+							sx={{ "& .MuiTypography-root": { fontSize: 13 } }}
+						/>
+						<Divider />
+						<Stack
+							direction="row"
+							spacing={1.5}
+							sx={{ justifyContent: "flex-end" }}>
+							<Button
+								onClick={handleCreateClose}
+								size="small"
+								color="secondary">
+								Cancel
+							</Button>
+							<Button
+								onClick={createNewEntry}
+								size="small"
+								variant="contained"
+								color="primary"
+								startIcon={
+									<AddCircleOutlineIcon
+										sx={{ fontSize: 16 }}
+									/>
+								}>
+								Create
+							</Button>
+						</Stack>
+					</Stack>
+				</Box>
+			</Modal>
+			{/* Data Grid - maximized */}
+			<Box sx={{ flex: 1, px: 2, py: 1.5, overflow: "hidden" }}>
+				<DataGrid
+					rows={data.filter((row) =>
+						row.ProductName?.toLowerCase().includes(
+							searchQuery.toLowerCase(),
+						),
+					)}
+					columns={cols}
+					checkboxSelection
+					rowSelectionModel={rowSelectionModel}
+					onRowSelectionModelChange={(newModel) =>
+						setRowSelectionModel(newModel)
+					}
+					columnVisibilityModel={{ id: false }}
+					density="compact"
+					sx={{
+						backgroundColor: "#FFFFFF",
+						border: "1px solid #E0E8E7",
+						borderRadius: 2,
+						fontSize: 13,
+						height: "100%",
+						"& .MuiDataGrid-columnHeaders": {
+							backgroundColor: "#F8F6FA",
+							borderBottom: "2px solid #522D80",
+							fontSize: 12,
+							fontWeight: 600,
+							color: "#37474F",
+						},
+						"& .MuiDataGrid-row:nth-of-type(even)": {
+							backgroundColor: "#FAFCFC",
+						},
+						"& .MuiDataGrid-row:hover": {
+							backgroundColor: "#EDE7F6",
+						},
+						"& .MuiDataGrid-row.Mui-selected": {
+							backgroundColor: "#D1C4E9",
+							"&:hover": {
+								backgroundColor: "#B39DDB",
+							},
+						},
+						"& .MuiDataGrid-cell:focus": {
+							outline: "2px solid #522D80",
+						},
+						"& .MuiCheckbox-root.Mui-checked": {
+							color: "#522D80",
+						},
+					}}
+				/>
+			</Box>
+		</Box>
+	);
+}
