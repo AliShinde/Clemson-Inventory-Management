@@ -20,6 +20,7 @@ import ShoppingCartCheckoutIcon from "@mui/icons-material/ShoppingCartCheckout";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import HistoryIcon from "@mui/icons-material/History";
 
 interface RowData {
 	id: string;
@@ -32,6 +33,7 @@ interface RowData {
 	"Received By"?: string;
 	Supplier?: string;
 	CLIAA?: boolean;
+	Threshold?: number;
 }
 
 interface NewEntryData {
@@ -44,6 +46,7 @@ interface NewEntryData {
 	receivedBy: string;
 	supplier: string;
 	cliaa: boolean;
+	threshold: number | string;
 }
 
 export default function ViewForm() {
@@ -74,6 +77,7 @@ export default function ViewForm() {
 		receivedBy: "",
 		supplier: "",
 		cliaa: false,
+		threshold: 5,
 	});
 	// Error alert state
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -101,6 +105,7 @@ export default function ViewForm() {
 			receivedBy: "",
 			supplier: "",
 			cliaa: false,
+			threshold: 5,
 		});
 	};
 
@@ -143,6 +148,7 @@ export default function ViewForm() {
 			width: 70,
 			renderCell: (params: any) => (params.value ? "Yes" : "No"),
 		},
+		{ field: "Threshold", headerName: "Threshold", width: 90 },
 	];
 
 	const modalCols: GridColDef[] = [
@@ -270,6 +276,7 @@ export default function ViewForm() {
 						receivedBy: newEntry.receivedBy,
 						supplier: newEntry.supplier,
 						cliaa: newEntry.cliaa,
+						threshold: Number(newEntry.threshold) || 5,
 					}),
 				},
 			);
@@ -376,6 +383,13 @@ export default function ViewForm() {
 					color="secondary"
 					startIcon={<RefreshIcon sx={{ fontSize: 16 }} />}>
 					Refresh
+				</Button>
+				<Button
+					onClick={() => navigate("/history")}
+					size="small"
+					color="secondary"
+					startIcon={<HistoryIcon sx={{ fontSize: 16 }} />}>
+					History
 				</Button>
 				<TextField
 					placeholder="Search product..."
@@ -601,19 +615,36 @@ export default function ViewForm() {
 								size="small"
 							/>
 						</Stack>
-						<TextField
-							label="Received By"
-							value={newEntry.receivedBy}
-							onChange={(e) =>
-								setNewEntry({
-									...newEntry,
-									receivedBy: e.target.value,
-								})
-							}
-							fullWidth
-							required
-							size="small"
-						/>
+						<Stack
+							direction="row"
+							spacing={2}>
+							<TextField
+								label="Received By"
+								value={newEntry.receivedBy}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										receivedBy: e.target.value,
+									})
+								}
+								fullWidth
+								required
+								size="small"
+							/>
+							<TextField
+								label="Threshold"
+								type="number"
+								value={newEntry.threshold}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										threshold: e.target.value,
+									})
+								}
+								fullWidth
+								size="small"
+							/>
+						</Stack>
 						<FormControlLabel
 							control={
 								<Checkbox

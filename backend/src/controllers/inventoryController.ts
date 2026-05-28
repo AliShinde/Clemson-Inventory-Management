@@ -58,6 +58,7 @@ export const inventoryController = {
 				receivedBy,
 				supplier,
 				cliaa,
+				threshold = 5,
 			} = req.body;
 
 			if (
@@ -85,6 +86,7 @@ export const inventoryController = {
 				receivedBy,
 				supplier,
 				cliaa: cliaa ?? false,
+				threshold: Number(threshold) || 5,
 			});
 
 			res.status(201).json({

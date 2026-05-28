@@ -21,3 +21,12 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Environment variables
+.env
+
+# Build output
+dist/
+
+# Backend dependencies
+backend/node_modules/

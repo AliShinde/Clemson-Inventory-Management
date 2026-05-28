@@ -2,6 +2,7 @@ import { Box, Button, Typography, Paper, Container } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import ListAltIcon from "@mui/icons-material/ListAlt";
+import HistoryIcon from "@mui/icons-material/History";
 
 export default function MainPage() {
 	const navigate = useNavigate();
@@ -10,6 +11,9 @@ export default function MainPage() {
 	};
 	const createEntry = () => {
 		navigate("/viewForm", { state: { openCreate: true } });
+	};
+	const viewHistory = () => {
+		navigate("/history");
 	};
 	return (
 		<Container maxWidth="xs">
@@ -78,6 +82,15 @@ export default function MainPage() {
 							fullWidth
 							sx={{ py: 1.2 }}>
 							View Inventory
+						</Button>
+						<Button
+							onClick={viewHistory}
+							variant="outlined"
+							color="secondary"
+							startIcon={<HistoryIcon />}
+							fullWidth
+							sx={{ py: 1.2 }}>
+							View History
 						</Button>
 					</Box>
 				</Paper>

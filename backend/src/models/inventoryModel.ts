@@ -12,6 +12,22 @@ export const inventoryModel = {
 		}
 	},
 
+	async findFlaggedItems() {
+		try {
+			const query = `
+				SELECT * FROM "Primary_inventory"
+				WHERE "ExpiryDate" <= CURRENT_DATE + INTERVAL '7 days'
+				   OR "Quantity" < "Threshold"
+				ORDER BY "ExpiryDate" ASC
+			`;
+			const result = await pool.query(query);
+			return result.rows;
+		} catch (e) {
+			console.log("Query failed", e);
+			throw e;
+		}
+	},
+
 	async findByLotNumberAndExpiry(lotNumber: string, expiryDate: string) {
 		try {
 			const query =
@@ -54,10 +70,11 @@ export const inventoryModel = {
 		receivedBy: string,
 		supplier: string,
 		cliaa: boolean,
+		threshold: number,
 	) {
 		try {
 			const query =
-				'INSERT INTO "Primary_inventory" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *';
+				'INSERT INTO "Primary_inventory" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA", "Threshold") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *';
 			const result = await pool.query(query, [
 				itemNumber,
 				lotNumber,
@@ -68,10 +85,22 @@ export const inventoryModel = {
 				receivedBy,
 				supplier,
 				cliaa,
+				threshold,
 			]);
 			return result.rows[0];
 		} catch (e) {
 			console.log("Insert failed", e);
+			throw e;
+		}
+	},
+
+	async deleteItem(lotNumber: string, expiryDate: string) {
+		try {
+			const query =
+				'DELETE FROM "Primary_inventory" WHERE "LotNumber" = $1 AND "ExpiryDate" = $2';
+			await pool.query(query, [lotNumber, expiryDate]);
+		} catch (e) {
+			console.log("Delete failed", e);
 			throw e;
 		}
 	},

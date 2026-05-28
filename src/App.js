@@ -1,6 +1,7 @@
 import './App.css';
 import MainPage from './components/MainPage.tsx';
 import ViewForm from './components/ViewForm.tsx';
+import HistoryPage from './components/HistoryPage.tsx';
 import Header from './components/Header.tsx';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider, CssBaseline } from '@mui/material';
@@ -16,6 +17,7 @@ function App() {
           <Routes>
             <Route path='/' element={<MainPage />} />
             <Route path='/viewForm' element={<ViewForm />} />
+            <Route path='/history' element={<HistoryPage />} />
           </Routes>
         </BrowserRouter>
       </div>

@@ -1,4 +1,5 @@
 import { inventoryModel } from "../models/inventoryModel";
+import { historyModel } from "../models/historyModel";
 
 export const inventoryService = {
 	async getAllItems() {
@@ -72,6 +73,22 @@ export const inventoryService = {
 					newQuantity,
 				);
 
+				// If quantity hit 0, move item to history and delete from inventory
+				if (newQuantity === 0) {
+					await historyModel.insertItem(
+						currentItem.ItemNumber,
+						currentItem.LotNumber,
+						currentItem.ProductName,
+						formattedDate,
+						0,
+						currentItem.Location,
+						currentItem["Received By"],
+						currentItem.Supplier,
+						currentItem.CLIAA,
+					);
+					await inventoryModel.deleteItem(lotNumber, formattedDate);
+				}
+
 				results.push({
 					lotNumber,
 					expiryDate,
@@ -97,6 +114,7 @@ export const inventoryService = {
 		receivedBy: string;
 		supplier: string;
 		cliaa: boolean;
+		threshold: number;
 	}) {
 		try {
 			const {
@@ -109,6 +127,7 @@ export const inventoryService = {
 				receivedBy,
 				supplier,
 				cliaa,
+				threshold,
 			} = item;
 
 			// Validate input
@@ -152,6 +171,7 @@ export const inventoryService = {
 				receivedBy,
 				supplier,
 				cliaa,
+				threshold,
 			);
 
 			return newItem;

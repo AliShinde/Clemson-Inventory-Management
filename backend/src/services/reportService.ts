@@ -1,0 +1,104 @@
+import ExcelJS from "exceljs";
+import nodemailer from "nodemailer";
+
+interface InventoryRow {
+	ItemNumber?: string;
+	LotNumber?: string;
+	ProductName?: string;
+	ExpiryDate?: Date;
+	Quantity?: number;
+	Threshold?: number;
+	Location?: string;
+	CLIAA?: boolean;
+}
+
+export async function generateExcel(
+	items: InventoryRow[],
+): Promise<ExcelJS.Buffer> {
+	const workbook = new ExcelJS.Workbook();
+	const sheet = workbook.addWorksheet("Inventory Alerts");
+
+	sheet.columns = [
+		{ header: "Item #", key: "ItemNumber", width: 14 },
+		{ header: "Lot #", key: "LotNumber", width: 16 },
+		{ header: "Product Name", key: "ProductName", width: 28 },
+		{ header: "Expiry Date", key: "ExpiryDate", width: 14 },
+		{ header: "Quantity", key: "Quantity", width: 10 },
+		{ header: "Threshold", key: "Threshold", width: 10 },
+		{ header: "Location", key: "Location", width: 16 },
+		{ header: "CLIA Certified", key: "CLIAA", width: 14 },
+	];
+
+	// Style header row
+	const headerRow = sheet.getRow(1);
+	headerRow.eachCell((cell) => {
+		cell.fill = {
+			type: "pattern",
+			pattern: "solid",
+			fgColor: { argb: "FF522D80" },
+		};
+		cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+		cell.alignment = { vertical: "middle", horizontal: "center" };
+		cell.border = {
+			bottom: { style: "thin", color: { argb: "FF522D80" } },
+		};
+	});
+	headerRow.height = 20;
+
+	// Add data rows with alternating shading
+	items.forEach((item, index) => {
+		const row = sheet.addRow({
+			ItemNumber: item.ItemNumber ?? "",
+			LotNumber: item.LotNumber ?? "",
+			ProductName: item.ProductName ?? "",
+			ExpiryDate: item.ExpiryDate
+				? new Date(item.ExpiryDate).toLocaleDateString()
+				: "",
+			Quantity: item.Quantity ?? 0,
+			Threshold: item.Threshold ?? 0,
+			Location: item.Location ?? "",
+			CLIAA: item.CLIAA ? "Yes" : "No",
+		});
+
+		if (index % 2 === 1) {
+			row.eachCell((cell) => {
+				cell.fill = {
+					type: "pattern",
+					pattern: "solid",
+					fgColor: { argb: "FFF3EEF9" },
+				};
+			});
+		}
+	});
+
+	return workbook.xlsx.writeBuffer();
+}
+
+export async function sendReportEmail(buffer: ExcelJS.Buffer): Promise<void> {
+	const transporter = nodemailer.createTransport({
+		host: "smtp.gmail.com",
+		port: 587,
+		secure: false,
+		auth: {
+			user: process.env.GMAIL_USER,
+			pass: process.env.GMAIL_APP_PASSWORD,
+		},
+	});
+
+	const today = new Date().toLocaleDateString();
+
+	await transporter.sendMail({
+		from: `"Inventory System" <${process.env.GMAIL_USER}>`,
+		to: process.env.REPORT_RECIPIENT,
+		subject: `Inventory Alert Report — ${today}`,
+		text: "Please find attached the daily inventory alert report. Items listed are expiring within 7 days or have quantity below their threshold.",
+		attachments: [
+			{
+				filename: `inventory-alert-${today.replace(/\//g, "-")}.xlsx`,
+				content: Buffer.from(buffer as ArrayBuffer),
+				contentType:
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			},
+		],
+	});
+}
