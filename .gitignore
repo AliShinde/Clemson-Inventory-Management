@@ -30,3 +30,7 @@ dist/
 
 # Backend dependencies
 backend/node_modules/
+
+# Database dumps (transfer out-of-band, like .env)
+backend/db/init/*.sql
+!backend/db/init/.gitkeep

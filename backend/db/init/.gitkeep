@@ -1,0 +1,9 @@
+# Postgres init directory (mounted into the db container at
+# /docker-entrypoint-initdb.d). *.sql files here run ONCE, only when the
+# pgdata volume is first created.
+#
+# To replicate the current data on a new machine, drop the dump here:
+#   docker exec -t <pg_container> pg_dump -U postgres --no-owner --no-acl postgres > dump.sql
+# then place dump.sql in this folder before `docker compose up -d --build`.
+#
+# Dumps are gitignored (transfer them out-of-band, like .env).

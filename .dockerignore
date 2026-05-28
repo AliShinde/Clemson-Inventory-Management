@@ -1,0 +1,24 @@
+# Dependencies (reinstalled inside the image via npm ci)
+node_modules
+**/node_modules
+
+# Build output (produced inside the image)
+build
+dist
+backend/dist
+
+# Secrets and DB dumps must NOT be baked into the image
+.env
+*.env
+backend/.env
+backend/db/init/*.sql
+
+# Git / IDE / OS noise
+.git
+.gitignore
+.vscode
+.DS_Store
+npm-debug.log*
+
+# Docs / planning
+README.md
