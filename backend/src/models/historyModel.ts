@@ -22,10 +22,12 @@ export const historyModel = {
 		receivedBy: string,
 		supplier: string,
 		cliaa: boolean,
+		category: string | null,
+		storageType: string | null,
 	) {
 		try {
 			const query =
-				'INSERT INTO "History" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *';
+				'INSERT INTO "History" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA", "Category", "StorageType") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *';
 			const result = await pool.query(query, [
 				itemNumber,
 				lotNumber,
@@ -36,6 +38,8 @@ export const historyModel = {
 				receivedBy,
 				supplier,
 				cliaa,
+				category,
+				storageType,
 			]);
 			return result.rows[0];
 		} catch (e) {

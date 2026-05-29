@@ -71,10 +71,12 @@ export const inventoryModel = {
 		supplier: string,
 		cliaa: boolean,
 		threshold: number,
+		category: string | null,
+		storageType: string | null,
 	) {
 		try {
 			const query =
-				'INSERT INTO "Primary_inventory" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA", "Threshold") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *';
+				'INSERT INTO "Primary_inventory" ("ItemNumber", "LotNumber", "ProductName", "ExpiryDate", "Quantity", "Location", "Received By", "Supplier", "CLIAA", "Threshold", "Category", "StorageType") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *';
 			const result = await pool.query(query, [
 				itemNumber,
 				lotNumber,
@@ -86,6 +88,8 @@ export const inventoryModel = {
 				supplier,
 				cliaa,
 				threshold,
+				category,
+				storageType,
 			]);
 			return result.rows[0];
 		} catch (e) {

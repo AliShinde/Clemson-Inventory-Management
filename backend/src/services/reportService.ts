@@ -10,6 +10,8 @@ interface InventoryRow {
 	Threshold?: number;
 	Location?: string;
 	CLIAA?: boolean;
+	Category?: string;
+	StorageType?: string;
 }
 
 export async function generateExcel(
@@ -24,8 +26,10 @@ export async function generateExcel(
 		{ header: "Product Name", key: "ProductName", width: 28 },
 		{ header: "Expiry Date", key: "ExpiryDate", width: 14 },
 		{ header: "Quantity", key: "Quantity", width: 10 },
+		{ header: "Storage Type", key: "StorageType", width: 14 },
 		{ header: "Threshold", key: "Threshold", width: 10 },
 		{ header: "Location", key: "Location", width: 16 },
+		{ header: "Category", key: "Category", width: 12 },
 		{ header: "CLIA Certified", key: "CLIAA", width: 14 },
 	];
 
@@ -55,8 +59,10 @@ export async function generateExcel(
 				? new Date(item.ExpiryDate).toLocaleDateString()
 				: "",
 			Quantity: item.Quantity ?? 0,
+			StorageType: item.StorageType ?? "",
 			Threshold: item.Threshold ?? 0,
 			Location: item.Location ?? "",
+			Category: item.Category ?? "",
 			CLIAA: item.CLIAA ? "Yes" : "No",
 		});
 

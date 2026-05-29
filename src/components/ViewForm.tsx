@@ -7,6 +7,7 @@ import {
 	Modal,
 	Alert,
 	TextField,
+	MenuItem,
 	Stack,
 	Paper,
 	Typography,
@@ -34,6 +35,8 @@ interface RowData {
 	Supplier?: string;
 	CLIAA?: boolean;
 	Threshold?: number;
+	Category?: string;
+	StorageType?: string;
 }
 
 interface NewEntryData {
@@ -47,6 +50,8 @@ interface NewEntryData {
 	supplier: string;
 	cliaa: boolean;
 	threshold: number | string;
+	category: string;
+	storageType: string;
 }
 
 export default function ViewForm() {
@@ -78,6 +83,8 @@ export default function ViewForm() {
 		supplier: "",
 		cliaa: false,
 		threshold: 5,
+		category: "",
+		storageType: "",
 	});
 	// Error alert state
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -142,12 +149,14 @@ export default function ViewForm() {
 		{ field: "Location", headerName: "Location", width: 100 },
 		{ field: "Received By", headerName: "Received By", width: 120 },
 		{ field: "Supplier", headerName: "Supplier", width: 130 },
+		{ field: "Category", headerName: "Category", width: 100 },
 		{
 			field: "CLIAA",
 			headerName: "CLIAA",
 			width: 70,
 			renderCell: (params: any) => (params.value ? "Yes" : "No"),
 		},
+		{ field: "StorageType", headerName: "Storage Type", width: 120 },
 		{ field: "Threshold", headerName: "Threshold", width: 90 },
 	];
 
@@ -277,6 +286,8 @@ export default function ViewForm() {
 						supplier: newEntry.supplier,
 						cliaa: newEntry.cliaa,
 						threshold: Number(newEntry.threshold) || 5,
+						category: newEntry.category,
+						storageType: newEntry.storageType,
 					}),
 				},
 			);
@@ -632,6 +643,24 @@ export default function ViewForm() {
 								size="small"
 							/>
 							<TextField
+								select
+								label="Storage Type"
+								value={newEntry.storageType}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										storageType: e.target.value,
+									})
+								}
+								fullWidth
+								size="small">
+								<MenuItem value="">—</MenuItem>
+								<MenuItem value="Box">Box</MenuItem>
+								<MenuItem value="Individual">
+									Individual
+								</MenuItem>
+							</TextField>
+							<TextField
 								label="Threshold"
 								type="number"
 								value={newEntry.threshold}
@@ -645,22 +674,46 @@ export default function ViewForm() {
 								size="small"
 							/>
 						</Stack>
-						<FormControlLabel
-							control={
-								<Checkbox
-									checked={newEntry.cliaa}
-									onChange={(e) =>
-										setNewEntry({
-											...newEntry,
-											cliaa: e.target.checked,
-										})
-									}
-									size="small"
-								/>
-							}
-							label="CLIAA Certified"
-							sx={{ "& .MuiTypography-root": { fontSize: 13 } }}
-						/>
+						<Stack
+							direction="row"
+							spacing={2}
+							alignItems="center">
+							<TextField
+								select
+								label="Category"
+								value={newEntry.category}
+								onChange={(e) =>
+									setNewEntry({
+										...newEntry,
+										category: e.target.value,
+									})
+								}
+								fullWidth
+								size="small">
+								<MenuItem value="">—</MenuItem>
+								<MenuItem value="Mobile">Mobile</MenuItem>
+								<MenuItem value="Clinic">Clinic</MenuItem>
+							</TextField>
+							<FormControlLabel
+								control={
+									<Checkbox
+										checked={newEntry.cliaa}
+										onChange={(e) =>
+											setNewEntry({
+												...newEntry,
+												cliaa: e.target.checked,
+											})
+										}
+										size="small"
+									/>
+								}
+								label="CLIAA Certified"
+								sx={{
+									"& .MuiTypography-root": { fontSize: 13 },
+									whiteSpace: "nowrap",
+								}}
+							/>
+						</Stack>
 						<Divider />
 						<Stack
 							direction="row"

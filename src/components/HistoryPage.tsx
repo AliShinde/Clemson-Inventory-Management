@@ -17,6 +17,8 @@ interface HistoryRow {
 	"Received By"?: string;
 	Supplier?: string;
 	CLIAA?: boolean;
+	Category?: string;
+	StorageType?: string;
 	depleted_at?: string;
 }
 
@@ -57,12 +59,14 @@ export default function HistoryPage() {
 		{ field: "Location", headerName: "Location", width: 100 },
 		{ field: "Received By", headerName: "Received By", width: 120 },
 		{ field: "Supplier", headerName: "Supplier", width: 130 },
+		{ field: "Category", headerName: "Category", width: 100 },
 		{
 			field: "CLIAA",
 			headerName: "CLIAA",
 			width: 70,
 			renderCell: (params: any) => (params.value ? "Yes" : "No"),
 		},
+		{ field: "StorageType", headerName: "Storage Type", width: 120 },
 		{
 			field: "depleted_at",
 			headerName: "Depleted At",

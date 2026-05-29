@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS "Primary_inventory" (
     "Received By" TEXT        NOT NULL,
     "Supplier"    TEXT        NOT NULL,
     "CLIAA"       BOOLEAN     NOT NULL DEFAULT FALSE,
+    "StorageType" TEXT,
     "Threshold"   INTEGER     NOT NULL DEFAULT 5,
+    "Category"    TEXT,
     CONSTRAINT "Primary_inventory_lot_expiry_key" UNIQUE ("LotNumber", "ExpiryDate")
 );
 
@@ -43,5 +45,7 @@ CREATE TABLE IF NOT EXISTS "History" (
     "Received By" TEXT        NOT NULL,
     "Supplier"    TEXT        NOT NULL,
     "CLIAA"       BOOLEAN     NOT NULL DEFAULT FALSE,
+    "Category"    TEXT,
+    "StorageType" TEXT,
     "depleted_at" TIMESTAMPTZ NOT NULL DEFAULT now()
 );

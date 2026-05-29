@@ -59,6 +59,8 @@ export const inventoryController = {
 				supplier,
 				cliaa,
 				threshold = 5,
+				category,
+				storageType,
 			} = req.body;
 
 			if (
@@ -87,6 +89,8 @@ export const inventoryController = {
 				supplier,
 				cliaa: cliaa ?? false,
 				threshold: Number(threshold) || 5,
+				category: category ?? null,
+				storageType: storageType ?? null,
 			});
 
 			res.status(201).json({

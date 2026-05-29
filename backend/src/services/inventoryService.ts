@@ -85,6 +85,8 @@ export const inventoryService = {
 						currentItem["Received By"],
 						currentItem.Supplier,
 						currentItem.CLIAA,
+						currentItem.Category ?? null,
+						currentItem.StorageType ?? null,
 					);
 					await inventoryModel.deleteItem(lotNumber, formattedDate);
 				}
@@ -115,6 +117,8 @@ export const inventoryService = {
 		supplier: string;
 		cliaa: boolean;
 		threshold: number;
+		category?: string | null;
+		storageType?: string | null;
 	}) {
 		try {
 			const {
@@ -128,6 +132,8 @@ export const inventoryService = {
 				supplier,
 				cliaa,
 				threshold,
+				category,
+				storageType,
 			} = item;
 
 			// Validate input
@@ -172,6 +178,8 @@ export const inventoryService = {
 				supplier,
 				cliaa,
 				threshold,
+				category ? category : null,
+				storageType ? storageType : null,
 			);
 
 			return newItem;
