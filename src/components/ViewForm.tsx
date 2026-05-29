@@ -119,7 +119,8 @@ export default function ViewForm() {
 	useEffect(() => {
 		fetch("http://localhost:5000/api/inventoryDisplay")
 			.then((response) => response.json())
-			.then((json) => setData(json.items));
+			.then((json) => setData(json.items ?? []))
+			.catch(() => setData([]));
 	}, []);
 
 	// Auto-open create modal if navigated from MainPage with openCreate state
@@ -235,7 +236,7 @@ export default function ViewForm() {
 				"http://localhost:5000/api/inventoryDisplay",
 			);
 			const json = await updatedRes.json();
-			setData(json.items);
+			setData(json.items ?? []);
 			handleClose();
 		} catch (e) {
 			const message =
@@ -304,7 +305,7 @@ export default function ViewForm() {
 				"http://localhost:5000/api/inventoryDisplay",
 			);
 			const json = await updatedRes.json();
-			setData(json.items);
+			setData(json.items ?? []);
 			handleCreateClose();
 		} catch (e) {
 			const message =
@@ -334,7 +335,7 @@ export default function ViewForm() {
 	const refreshData = async () => {
 		const res = await fetch("http://localhost:5000/api/inventoryDisplay");
 		const json = await res.json();
-		setData(json.items);
+		setData(json.items ?? []);
 	};
 
 	return (
