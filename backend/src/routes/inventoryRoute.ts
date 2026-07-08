@@ -7,5 +7,6 @@ const router = express.Router();
 router.get("/inventoryDisplay", inventoryController.getAllItems);
 router.patch("/inventoryUpdate", inventoryController.updateInventory);
 router.post("/inventoryCreate", inventoryController.createItem);
+router.delete("/inventoryDelete", inventoryController.deleteInventory);
 
 export default router;

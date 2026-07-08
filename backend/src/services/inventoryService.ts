@@ -106,6 +106,54 @@ export const inventoryService = {
 		}
 	},
 
+	async deleteInventory(
+		items: Array<{
+			lotNumber: string;
+			expiryDate: string;
+		}>,
+	) {
+		try {
+			const results = [];
+
+			for (const item of items) {
+				const { lotNumber, expiryDate } = item;
+
+				// Validate input
+				if (!lotNumber || !expiryDate) {
+					throw new Error(
+						`Invalid item data: lotNumber=${lotNumber}, expiryDate=${expiryDate}`,
+					);
+				}
+
+				// Convert date to PostgreSQL date format (YYYY-MM-DD)
+				const formattedDate = new Date(expiryDate)
+					.toISOString()
+					.split("T")[0];
+
+				// Permanently remove the item from inventory (no History archive)
+				const deletedItem = await inventoryModel.deleteItem(
+					lotNumber,
+					formattedDate,
+				);
+
+				if (!deletedItem) {
+					throw new Error(
+						`Item with LotNumber ${lotNumber} and ExpiryDate ${expiryDate} not found`,
+					);
+				}
+
+				results.push({
+					lotNumber,
+					expiryDate,
+				});
+			}
+
+			return results;
+		} catch (error: any) {
+			throw error;
+		}
+	},
+
 	async createItem(item: {
 		itemNumber: string;
 		lotNumber: string;

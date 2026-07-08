@@ -101,8 +101,9 @@ export const inventoryModel = {
 	async deleteItem(lotNumber: string, expiryDate: string) {
 		try {
 			const query =
-				'DELETE FROM "Primary_inventory" WHERE "LotNumber" = $1 AND "ExpiryDate" = $2';
-			await pool.query(query, [lotNumber, expiryDate]);
+				'DELETE FROM "Primary_inventory" WHERE "LotNumber" = $1 AND "ExpiryDate" = $2 RETURNING *';
+			const result = await pool.query(query, [lotNumber, expiryDate]);
+			return result.rows[0];
 		} catch (e) {
 			console.log("Delete failed", e);
 			throw e;

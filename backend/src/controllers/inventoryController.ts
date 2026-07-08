@@ -46,6 +46,33 @@ export const inventoryController = {
 		}
 	},
 
+	async deleteInventory(req: Request, res: Response) {
+		try {
+			const { items } = req.body;
+			if (!items || !Array.isArray(items)) {
+				return res
+					.status(400)
+					.json({ error: "No items provided for deletion" });
+			}
+
+			const result = await inventoryService.deleteInventory(items);
+
+			res.status(200).json({
+				success: true,
+				message: "Inventory deleted successfully",
+				result,
+			});
+		} catch (e: any) {
+			console.error("Error in delete inventory controller:", e);
+
+			if (e.message && e.message.includes("not found")) {
+				return res.status(404).json({ error: e.message });
+			}
+
+			res.status(500).json({ error: "Internal Server Error" });
+		}
+	},
+
 	async createItem(req: Request, res: Response) {
 		try {
 			const {
