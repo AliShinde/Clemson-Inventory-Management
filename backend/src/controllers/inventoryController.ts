@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { inventoryService } from "../services/inventoryService";
+import { runInventoryReport } from "../services/reportService";
 import { error } from "console";
 
 export const inventoryController = {
@@ -70,6 +71,25 @@ export const inventoryController = {
 			}
 
 			res.status(500).json({ error: "Internal Server Error" });
+		}
+	},
+
+	async runReport(req: Request, res: Response) {
+		try {
+			const result = await runInventoryReport();
+
+			res.status(200).json({
+				success: true,
+				message: result.emailed
+					? `Report emailed for ${result.flaggedCount} flagged item(s).`
+					: "No flagged items found. No report was sent.",
+				...result,
+			});
+		} catch (e: any) {
+			console.error("Error in run report controller:", e);
+			res.status(500).json({
+				error: "Failed to run report. Check email configuration and server logs.",
+			});
 		}
 	},
 

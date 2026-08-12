@@ -15,6 +15,8 @@ import {
 	Checkbox,
 	FormControlLabel,
 	Divider,
+	Snackbar,
+	CircularProgress,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import ShoppingCartCheckoutIcon from "@mui/icons-material/ShoppingCartCheckout";
@@ -23,6 +25,7 @@ import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import HistoryIcon from "@mui/icons-material/History";
+import AssessmentIcon from "@mui/icons-material/Assessment";
 
 interface RowData {
 	id: string;
@@ -106,6 +109,13 @@ export default function ViewForm() {
 	// Two-step confirmation state
 	const [createStep, setCreateStep] = useState<"form" | "confirm">("form");
 	const [checkoutStep, setCheckoutStep] = useState<"edit" | "confirm">("edit");
+	// Manual report-run state
+	const [reportRunning, setReportRunning] = useState(false);
+	const [reportSnackbar, setReportSnackbar] = useState<{
+		open: boolean;
+		severity: "success" | "error";
+		message: string;
+	}>({ open: false, severity: "success", message: "" });
 	const handleOpen = () => setOpen(true);
 	const handleClose = () => {
 		setOpen(false);
@@ -471,6 +481,38 @@ export default function ViewForm() {
 		setData(json.items ?? []);
 	};
 
+	// Manually trigger the daily alert-report job (in case the scheduled run
+	// was missed). Runs the same server-side logic the scheduler uses.
+	const runReport = async () => {
+		try {
+			setReportRunning(true);
+			const response = await fetch(
+				"http://localhost:5000/api/runReport",
+				{ method: "POST" },
+			);
+			const json = await response.json();
+			if (!response.ok) {
+				throw new Error(json.error || "Failed to run report");
+			}
+			setReportSnackbar({
+				open: true,
+				severity: "success",
+				message: json.message || "Report run complete.",
+			});
+		} catch (e) {
+			setReportSnackbar({
+				open: true,
+				severity: "error",
+				message:
+					e instanceof Error
+						? e.message
+						: "Error occurred while running report",
+			});
+		} finally {
+			setReportRunning(false);
+		}
+	};
+
 	const matchesSearch = (row: RowData) => {
 		const q = searchQuery.toLowerCase().trim();
 		if (!q) return true;
@@ -563,6 +605,20 @@ export default function ViewForm() {
 					color="secondary"
 					startIcon={<HistoryIcon sx={{ fontSize: 16 }} />}>
 					History
+				</Button>
+				<Button
+					onClick={runReport}
+					size="small"
+					color="secondary"
+					disabled={reportRunning}
+					startIcon={
+						reportRunning ? (
+							<CircularProgress size={14} color="inherit" />
+						) : (
+							<AssessmentIcon sx={{ fontSize: 16 }} />
+						)
+					}>
+					{reportRunning ? "Running…" : "Run Report"}
 				</Button>
 				<TextField
 					select
@@ -1144,6 +1200,22 @@ export default function ViewForm() {
 					}}
 				/>
 			</Box>
+			<Snackbar
+				open={reportSnackbar.open}
+				autoHideDuration={6000}
+				onClose={() =>
+					setReportSnackbar((prev) => ({ ...prev, open: false }))
+				}
+				anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+				<Alert
+					severity={reportSnackbar.severity}
+					onClose={() =>
+						setReportSnackbar((prev) => ({ ...prev, open: false }))
+					}
+					sx={{ width: "100%" }}>
+					{reportSnackbar.message}
+				</Alert>
+			</Snackbar>
 		</Box>
 	);
 }

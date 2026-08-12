@@ -1,5 +1,37 @@
 import ExcelJS from "exceljs";
 import nodemailer from "nodemailer";
+import { inventoryModel } from "../models/inventoryModel";
+
+export interface ReportResult {
+	flaggedCount: number;
+	emailed: boolean;
+}
+
+/**
+ * Runs the inventory alert report: finds flagged items, and if any exist,
+ * generates the Excel workbook and emails it. Shared by the scheduled job
+ * (jobs/runReport.ts) and the manual trigger endpoint so both behave
+ * identically. Returns a summary of what happened.
+ */
+export async function runInventoryReport(): Promise<ReportResult> {
+	console.log("[Report] Running inventory alert check...");
+
+	const flaggedItems = await inventoryModel.findFlaggedItems();
+
+	if (flaggedItems.length === 0) {
+		console.log("[Report] No flagged items found. No email sent.");
+		return { flaggedCount: 0, emailed: false };
+	}
+
+	console.log(
+		`[Report] Found ${flaggedItems.length} flagged item(s). Generating report...`,
+	);
+	const buffer = await generateExcel(flaggedItems);
+	await sendReportEmail(buffer);
+	console.log("[Report] Report emailed successfully.");
+
+	return { flaggedCount: flaggedItems.length, emailed: true };
+}
 
 interface InventoryRow {
 	ItemNumber?: string;

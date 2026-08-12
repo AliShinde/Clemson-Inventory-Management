@@ -8,5 +8,6 @@ router.get("/inventoryDisplay", inventoryController.getAllItems);
 router.patch("/inventoryUpdate", inventoryController.updateInventory);
 router.post("/inventoryCreate", inventoryController.createItem);
 router.delete("/inventoryDelete", inventoryController.deleteInventory);
+router.post("/runReport", inventoryController.runReport);
 
 export default router;
