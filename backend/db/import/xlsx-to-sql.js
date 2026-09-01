@@ -1,0 +1,259 @@
+/**
+ * Converts "Categorized Inventory.xlsx" into the seed SQL used by
+ * backend/db/init/dump.sql.
+ *
+ *   cd backend && node db/import/xlsx-to-sql.js
+ *
+ * Writes db/import/seed-inventory.sql (INSERT statements only — the schema
+ * lives in db/init/dump.sql, which embeds this file's output).
+ *
+ * ---------------------------------------------------------------------------
+ * The spreadsheet is a visual grid, not a table: two side-by-side column
+ * blocks (A-H and J-Q), each holding stacked category sections. Every section
+ * starts with a banner row (the category name repeated across all 8 columns)
+ * followed by a repeated header row. Rows are parsed per block, top to bottom,
+ * carrying the most recent banner down as the category.
+ *
+ * Conventions decoded from the sheet (row 1 documents the colour coding:
+ * "This color means that this identification does not exist, therefore common
+ * code entered"):
+ *   - Lot/Ref of "12345"  -> placeholder, stored as NULL
+ *   - Expiry of 2099-01-01 -> item does not expire, stored as NoExpiry = true
+ *   - Blank expiry         -> genuinely unknown, stored as NULL / NoExpiry false
+ *   - "Count By" = level   -> tracked by eyeball (high/medium/low), not counted
+ *   - "Par Level" = no reorder -> never flag this item for restock
+ */
+
+const fs = require("fs");
+const path = require("path");
+const ExcelJS = require("exceljs");
+
+const XLSX = path.join(__dirname, "..", "..", "..", "Categorized Inventory.xlsx");
+const OUT = path.join(__dirname, "seed-inventory.sql");
+const SCHEMA = path.join(__dirname, "..", "schema.sql");
+const DUMP = path.join(__dirname, "..", "init", "dump.sql");
+
+// Category names as typed in the sheet -> normalised form stored in the DB.
+// (The sheet misspells "Miscallaneous" and uses inconsistent slash spacing.)
+const CATEGORY_MAP = {
+	"Needles/ Syringes": "Needles/Syringes",
+	"Cleaning/ PPE": "Cleaning/PPE",
+	"Wound/ Skin": "Wound/Skin",
+	Miscallaneous: "Miscellaneous",
+	"Procedure Room Supplies": "Procedure Room Supplies",
+	"Lab Supplies": "Lab Supplies",
+	Sutures: "Sutures",
+	Scalpels: "Scalpels",
+	"Biopsy Punches": "Biopsy Punches",
+};
+
+const PLACEHOLDER_ID = "12345"; // "identification does not exist" filler
+const NO_EXPIRY_SENTINEL = "2099-01-01";
+
+// Rows where one cell holds two physical lots. Each becomes two rows.
+const MULTI_LOT_SPLITS = {
+	"ONE STEP- HCG 25/box": [
+		{ lot: "0001133709", exp: "2027-05-25" },
+		{ lot: "0001162075", exp: "2027-08-13" },
+	],
+	"SIEMENS MULTISTIX 100/bottle… 2 in stock": [
+		{ lot: "503041", exp: "2026-09-30", name: "SIEMENS MULTISTIX 100/bottle" },
+		{ lot: "506041", exp: "2026-12-31", name: "SIEMENS MULTISTIX 100/bottle" },
+	],
+};
+
+const norm = (v) => {
+	if (v === null || v === undefined) return "";
+	if (typeof v === "object") {
+		if (v.richText) return v.richText.map((t) => t.text).join("").trim();
+		if (v instanceof Date) return v.toISOString().slice(0, 10);
+		if (v.text) return String(v.text).trim();
+		if (v.result !== undefined) return String(v.result).trim();
+		return JSON.stringify(v);
+	}
+	return String(v).trim();
+};
+
+const sq = (v) =>
+	v === null || v === undefined || v === ""
+		? "NULL"
+		: "'" + String(v).replace(/'/g, "''") + "'";
+const num = (v) => (v === null || v === undefined || v === "" ? "NULL" : String(v));
+const bool = (v) => (v ? "true" : "false");
+
+// "2 boxes" -> { value: 2, unit: "box" };  "47" -> { value: 47, unit: null }
+const parseQty = (raw) => {
+	const m = /^([\d.]+)\s*(box|boxes|pack|packs|sleeve|sleeves)$/i.exec(raw);
+	if (m) return { value: Number(m[1]), unit: m[2].toLowerCase().replace(/e?s$/, "") };
+	if (/^[\d.]+$/.test(raw)) return { value: Number(raw), unit: null };
+	return null;
+};
+
+const isLevel = (raw) => /^(high|medium|low)$/i.test(raw);
+
+function readItems(ws) {
+	const items = [];
+	for (const c0 of [1, 10]) {
+		let category = null;
+		for (let r = 3; r <= ws.rowCount; r++) {
+			const cells = [];
+			for (let c = c0; c < c0 + 8; c++) cells.push(norm(ws.getRow(r).getCell(c).value));
+			const name = cells[0];
+			if (!name) continue;
+			// Banner row: the category name repeated across the whole block.
+			if (cells.every((x) => x === name)) {
+				category = CATEGORY_MAP[name] || name;
+				continue;
+			}
+			if (name === "Item Name" && cells[1] === "Lot Number") continue; // header
+			items.push({
+				category,
+				name,
+				lot: cells[1],
+				exp: cells[2],
+				qty: cells[3],
+				countBy: cells[4].toLowerCase().replace(/e?s$/, "") || "individual",
+				ref: cells[5],
+				par: cells[6],
+				supplier: cells[7],
+			});
+		}
+	}
+	return items;
+}
+
+function toRow(item, override = {}) {
+	const countBy = item.countBy === "level" ? "level" : item.countBy;
+	const lot = override.lot !== undefined ? override.lot : item.lot;
+	const expRaw = override.exp !== undefined ? override.exp : item.exp;
+
+	// --- expiry -------------------------------------------------------------
+	const noExpiry = expRaw === NO_EXPIRY_SENTINEL;
+	const expiry = noExpiry || !/^\d{4}-\d{2}-\d{2}$/.test(expRaw) ? null : expRaw;
+
+	// --- quantity: numeric+unit, or an ordinal level -----------------------
+	let quantity = null;
+	let quantityUnit = null;
+	let stockLevel = null;
+	if (countBy === "level") {
+		if (isLevel(item.qty)) stockLevel = item.qty.toLowerCase();
+	} else {
+		const q = parseQty(item.qty);
+		if (q) {
+			quantity = q.value;
+			quantityUnit = q.unit || countBy;
+		}
+	}
+
+	// --- par level: count / level / none ------------------------------------
+	let parMode = "none";
+	let parQuantity = null;
+	let parUnit = null;
+	let parLevel = null;
+	if (/no reorder/i.test(item.par)) {
+		parMode = "none";
+	} else if (isLevel(item.par)) {
+		parMode = "level";
+		parLevel = item.par.toLowerCase();
+	} else {
+		const p = parseQty(item.par);
+		if (p) {
+			parMode = "count";
+			parQuantity = p.value;
+			parUnit = p.unit || countBy;
+		}
+	}
+
+	return {
+		ProductName: override.name || item.name,
+		Category: item.category,
+		LotNumber: lot === PLACEHOLDER_ID ? null : lot || null,
+		RefNumber: item.ref === PLACEHOLDER_ID ? null : item.ref || null,
+		ExpiryDate: expiry,
+		NoExpiry: noExpiry,
+		CountBy: countBy,
+		Quantity: quantity,
+		QuantityUnit: quantityUnit,
+		StockLevel: stockLevel,
+		ParMode: parMode,
+		ParQuantity: parQuantity,
+		ParUnit: parUnit,
+		ParLevel: parLevel,
+		Supplier: item.supplier || "Unknown",
+	};
+}
+
+(async () => {
+	const wb = new ExcelJS.Workbook();
+	await wb.xlsx.readFile(XLSX);
+	const raw = readItems(wb.getWorksheet("Inventory"));
+
+	const rows = [];
+	for (const item of raw) {
+		const split = MULTI_LOT_SPLITS[item.name];
+		if (split) split.forEach((o) => rows.push(toRow(item, o)));
+		else rows.push(toRow(item));
+	}
+
+	const COLS = [
+		"ProductName", "Category", "LotNumber", "RefNumber", "ExpiryDate",
+		"NoExpiry", "CountBy", "Quantity", "QuantityUnit", "StockLevel",
+		"ParMode", "ParQuantity", "ParUnit", "ParLevel", "Location",
+		"Received By", "Supplier", "CLIAA",
+	];
+
+	const values = rows.map((r) =>
+		"\t(" +
+		[
+			sq(r.ProductName), sq(r.Category), sq(r.LotNumber), sq(r.RefNumber),
+			r.ExpiryDate ? sq(r.ExpiryDate) : "NULL",
+			bool(r.NoExpiry), sq(r.CountBy), num(r.Quantity), sq(r.QuantityUnit),
+			sq(r.StockLevel), sq(r.ParMode), num(r.ParQuantity), sq(r.ParUnit),
+			sq(r.ParLevel),
+			"'Unassigned'", "'Imported'", // Location / Received By sentinels
+			sq(r.Supplier), "false",      // CLIAA not tracked in the source sheet
+		].join(", ") + ")",
+	);
+
+	const sql =
+		"--\n-- Seed data: generated from \"Categorized Inventory.xlsx\"\n" +
+		"-- by backend/db/import/xlsx-to-sql.js — DO NOT EDIT BY HAND.\n" +
+		`-- ${rows.length} items across ${new Set(rows.map((r) => r.Category)).size} categories.\n--\n\n` +
+		'INSERT INTO public."Primary_inventory"\n\t("' + COLS.join('", "') + '")\nVALUES\n' +
+		values.join(",\n") + ";\n";
+
+	fs.writeFileSync(OUT, sql, "utf8");
+
+	// Assemble db/init/dump.sql = schema + seed, so the file Docker runs on a
+	// fresh volume can never drift from schema.sql.
+	const schema = fs.readFileSync(SCHEMA, "utf8");
+	fs.writeFileSync(
+		DUMP,
+		"--\n-- Clemson Inventory — Docker init script (GENERATED, DO NOT EDIT).\n" +
+			"-- Built from db/schema.sql + db/import/seed-inventory.sql by\n" +
+			"-- db/import/xlsx-to-sql.js. Runs only when the pgdata volume is\n" +
+			"-- first created; editing it has no effect on an existing volume.\n--\n\n" +
+			schema +
+			"\n" +
+			sql,
+		"utf8",
+	);
+	console.log(`Wrote ${DUMP}`);
+
+	// --- summary ------------------------------------------------------------
+	const by = (fn) => {
+		const m = new Map();
+		rows.forEach((r) => m.set(fn(r), (m.get(fn(r)) || 0) + 1));
+		return [...m.entries()].sort((a, b) => b[1] - a[1]);
+	};
+	console.log(`Wrote ${OUT}`);
+	console.log(`  rows:            ${rows.length} (from ${raw.length} sheet rows)`);
+	console.log(`  categories:      ${by((r) => r.Category).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+	console.log(`  count modes:     ${by((r) => r.CountBy).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+	console.log(`  par modes:       ${by((r) => r.ParMode).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+	console.log(`  no-expiry items: ${rows.filter((r) => r.NoExpiry).length}`);
+	console.log(`  null expiry:     ${rows.filter((r) => !r.ExpiryDate && !r.NoExpiry).length}`);
+	console.log(`  null lot:        ${rows.filter((r) => !r.LotNumber).length}`);
+	console.log(`  null ref:        ${rows.filter((r) => !r.RefNumber).length}`);
+	console.log(`  unknown level:   ${rows.filter((r) => r.CountBy === "level" && !r.StockLevel).length}`);
+})();

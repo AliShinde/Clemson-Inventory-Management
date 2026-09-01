@@ -1,33 +1,66 @@
 import { Request, Response } from "express";
-import { inventoryService } from "../services/inventoryService";
+import {
+	inventoryService,
+	CATEGORIES,
+	COUNT_BY,
+	COUNT_UNITS,
+	STOCK_LEVELS,
+	PAR_MODES,
+} from "../services/inventoryService";
 import { runInventoryReport } from "../services/reportService";
-import { error } from "console";
+
+/** Maps a service error onto a status code by its message. */
+function statusFor(message: string): number {
+	if (message.includes("not found")) return 404;
+	if (
+		message.includes("Cannot checkout") ||
+		message.includes("required") ||
+		message.includes("must be") ||
+		message.includes("cannot be") ||
+		message.includes("Invalid item data")
+	) {
+		return 400;
+	}
+	return 500;
+}
 
 export const inventoryController = {
 	async getAllItems(req: Request, res: Response) {
 		try {
 			const items = await inventoryService.getAllItems();
-			res.status(200).json({
-				sucess: true,
-				items: items,
-			});
+			res.status(200).json({ success: true, items });
 		} catch (e: any) {
-			res.status(500).json({
-				success: false,
-			});
+			console.error("Error in inventory controller:", e);
+			res.status(500).json({ success: false, error: "Internal Server Error" });
 		}
 	},
+
+	/**
+	 * The option lists the UI renders in its dropdowns. Served from the same
+	 * constants the service validates against, so the form cannot offer a value
+	 * the API would reject.
+	 */
+	async getOptions(req: Request, res: Response) {
+		res.status(200).json({
+			success: true,
+			options: {
+				categories: CATEGORIES,
+				countBy: COUNT_BY,
+				countUnits: COUNT_UNITS,
+				stockLevels: STOCK_LEVELS,
+				parModes: PAR_MODES,
+			},
+		});
+	},
+
 	async updateInventory(req: Request, res: Response) {
 		try {
 			const { items } = req.body;
 			if (!items || !Array.isArray(items)) {
-				return res
-					.status(400)
-					.json({ error: "Checkout items is empty" });
+				return res.status(400).json({ error: "Checkout items is empty" });
 			}
 
 			const result = await inventoryService.updateInventory(items);
-
 			res.status(200).json({
 				success: true,
 				message: "Inventory updated successfully",
@@ -35,15 +68,30 @@ export const inventoryController = {
 			});
 		} catch (e: any) {
 			console.error("Error in inventory controller:", e);
+			res.status(statusFor(e.message ?? "")).json({
+				error: e.message || "Internal Server Error",
+			});
+		}
+	},
 
-			if (e.message && e.message.includes("not found")) {
-				return res.status(404).json({ error: e.message });
-			}
-			if (e.message && e.message.includes("Cannot checkout")) {
-				return res.status(400).json({ error: e.message });
+	async updateStockLevel(req: Request, res: Response) {
+		try {
+			const { items } = req.body;
+			if (!items || !Array.isArray(items)) {
+				return res.status(400).json({ error: "No items provided" });
 			}
 
-			res.status(500).json({ error: "Internal Server Error" });
+			const result = await inventoryService.updateStockLevel(items);
+			res.status(200).json({
+				success: true,
+				message: "Stock levels updated successfully",
+				result,
+			});
+		} catch (e: any) {
+			console.error("Error in stock level controller:", e);
+			res.status(statusFor(e.message ?? "")).json({
+				error: e.message || "Internal Server Error",
+			});
 		}
 	},
 
@@ -57,7 +105,6 @@ export const inventoryController = {
 			}
 
 			const result = await inventoryService.deleteInventory(items);
-
 			res.status(200).json({
 				success: true,
 				message: "Inventory deleted successfully",
@@ -65,19 +112,15 @@ export const inventoryController = {
 			});
 		} catch (e: any) {
 			console.error("Error in delete inventory controller:", e);
-
-			if (e.message && e.message.includes("not found")) {
-				return res.status(404).json({ error: e.message });
-			}
-
-			res.status(500).json({ error: "Internal Server Error" });
+			res.status(statusFor(e.message ?? "")).json({
+				error: e.message || "Internal Server Error",
+			});
 		}
 	},
 
 	async runReport(req: Request, res: Response) {
 		try {
 			const result = await runInventoryReport();
-
 			res.status(200).json({
 				success: true,
 				message: result.emailed
@@ -95,51 +138,7 @@ export const inventoryController = {
 
 	async createItem(req: Request, res: Response) {
 		try {
-			const {
-				itemNumber,
-				lotNumber,
-				productName,
-				expiryDate,
-				quantity,
-				location,
-				receivedBy,
-				supplier,
-				cliaa,
-				threshold = 5,
-				category,
-				storageType,
-			} = req.body;
-
-			if (
-				!itemNumber ||
-				!lotNumber ||
-				!productName ||
-				!expiryDate ||
-				quantity === undefined ||
-				!location ||
-				!receivedBy ||
-				!supplier
-			) {
-				return res
-					.status(400)
-					.json({ error: "All fields are required" });
-			}
-
-			const result = await inventoryService.createItem({
-				itemNumber,
-				lotNumber,
-				productName,
-				expiryDate,
-				quantity,
-				location,
-				receivedBy,
-				supplier,
-				cliaa: cliaa ?? false,
-				threshold: Number(threshold) || 5,
-				category: category ?? null,
-				storageType: storageType ?? null,
-			});
-
+			const result = await inventoryService.createItem(req.body);
 			res.status(201).json({
 				success: true,
 				message: "Item created successfully",
@@ -147,12 +146,9 @@ export const inventoryController = {
 			});
 		} catch (e: any) {
 			console.error("Error in create item controller:", e);
-
-			if (e.message && e.message.includes("already exists")) {
-				return res.status(400).json({ error: e.message });
-			}
-
-			res.status(500).json({ error: "Internal Server Error" });
+			res.status(statusFor(e.message ?? "")).json({
+				error: e.message || "Internal Server Error",
+			});
 		}
 	},
 };

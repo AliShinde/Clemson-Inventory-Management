@@ -34,3 +34,9 @@ backend/node_modules/
 # Database dumps (transfer out-of-band, like .env)
 backend/db/init/*.sql
 !backend/db/init/.gitkeep
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Database backups (snapshots of live data — transfer out-of-band)
+backend/db/backups/

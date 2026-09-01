@@ -1,82 +1,36 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import { DataGrid, GridColDef } from "@mui/x-data-grid";
-import { Button, Paper, Typography, Divider } from "@mui/material";
+import { DataGrid } from "@mui/x-data-grid";
+import { Button, Paper, Typography, Divider, Alert, Chip } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import HistoryIcon from "@mui/icons-material/History";
 
-interface HistoryRow {
-	id: string;
-	ItemNumber?: string;
-	LotNumber?: string;
-	ProductName?: string;
-	ExpiryDate?: string;
-	Quantity?: number;
-	Location?: string;
-	"Received By"?: string;
-	Supplier?: string;
-	CLIAA?: boolean;
-	Category?: string;
-	StorageType?: string;
-	depleted_at?: string;
-}
+import { api, historyColumns, InventoryRow } from "../inventory.tsx";
 
 export default function HistoryPage() {
 	const navigate = useNavigate();
-	const [data, setData] = useState<HistoryRow[]>([]);
+	const [data, setData] = useState<InventoryRow[]>([]);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
-		fetch("http://localhost:5000/api/historyDisplay")
-			.then((response) => response.json())
-			.then((json) => {
-				const rows = (json.items || []).map(
-					(item: any, index: number) => ({
-						...item,
-						id:
-							item.id ??
-							`${item.LotNumber}-${item.ExpiryDate}-${index}`,
-					}),
-				);
-				setData(rows);
-			});
+		(async () => {
+			try {
+				const res = await fetch(api("/api/historyDisplay"));
+				if (!res.ok) throw new Error(`Server returned ${res.status}`);
+				const json = await res.json();
+				// History rows now carry their own uuid, so no synthetic key is
+				// needed — the old lot+expiry fallback collided on placeholder lots.
+				setData(json.items ?? []);
+			} catch (e) {
+				setError(e instanceof Error ? e.message : "Failed to load history");
+				setData([]);
+			} finally {
+				setLoading(false);
+			}
+		})();
 	}, []);
-
-	const cols: GridColDef[] = [
-		{ field: "ItemNumber", headerName: "Item #", width: 90 },
-		{ field: "LotNumber", headerName: "Lot #", width: 130 },
-		{ field: "ProductName", headerName: "Product", flex: 1, minWidth: 150 },
-		{
-			field: "ExpiryDate",
-			headerName: "Expiry",
-			width: 110,
-			valueFormatter: (value: any) => {
-				if (!value) return "";
-				return new Date(value).toLocaleDateString();
-			},
-		},
-		{ field: "Quantity", headerName: "Qty", width: 70 },
-		{ field: "Location", headerName: "Location", width: 100 },
-		{ field: "Received By", headerName: "Received By", width: 120 },
-		{ field: "Supplier", headerName: "Supplier", width: 130 },
-		{ field: "Category", headerName: "Category", width: 100 },
-		{
-			field: "CLIAA",
-			headerName: "CLIAA",
-			width: 70,
-			renderCell: (params: any) => (params.value ? "Yes" : "No"),
-		},
-		{ field: "StorageType", headerName: "Storage Type", width: 120 },
-		{
-			field: "depleted_at",
-			headerName: "Depleted At",
-			width: 160,
-			valueFormatter: (value: any) => {
-				if (!value) return "";
-				return new Date(value).toLocaleString();
-			},
-		},
-	];
 
 	return (
 		<Box
@@ -104,25 +58,36 @@ export default function HistoryPage() {
 					startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}>
 					Back
 				</Button>
-				<Divider
-					orientation="vertical"
-					flexItem
-					sx={{ mx: 0.5 }}
-				/>
+				<Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
 				<HistoryIcon sx={{ color: "#522D80", fontSize: 20 }} />
 				<Typography
 					variant="subtitle2"
 					sx={{ color: "#263238", fontWeight: 600 }}>
 					Depleted Items History
 				</Typography>
+				<Chip
+					size="small"
+					label={`${data.length} item${data.length === 1 ? "" : "s"}`}
+					sx={{ ml: 1, fontSize: 12, backgroundColor: "#EDE7F6" }}
+				/>
 			</Paper>
 
 			<Box sx={{ flex: 1, px: 2, py: 1.5, overflow: "hidden" }}>
+				{error && (
+					<Alert severity="error" sx={{ mb: 1 }}>
+						Could not load history: {error}
+					</Alert>
+				)}
 				<DataGrid
 					rows={data}
-					columns={cols}
+					columns={historyColumns}
+					loading={loading}
 					density="compact"
 					disableRowSelectionOnClick
+					initialState={{
+						pagination: { paginationModel: { pageSize: 50 } },
+					}}
+					pageSizeOptions={[25, 50, 100]}
 					sx={{
 						backgroundColor: "#FFFFFF",
 						border: "1px solid #E0E8E7",
@@ -139,12 +104,8 @@ export default function HistoryPage() {
 						"& .MuiDataGrid-row:nth-of-type(even)": {
 							backgroundColor: "#FAFCFC",
 						},
-						"& .MuiDataGrid-row:hover": {
-							backgroundColor: "#EDE7F6",
-						},
-						"& .MuiDataGrid-cell:focus": {
-							outline: "none",
-						},
+						"& .MuiDataGrid-row:hover": { backgroundColor: "#EDE7F6" },
+						"& .MuiDataGrid-cell:focus": { outline: "none" },
 					}}
 				/>
 			</Box>
