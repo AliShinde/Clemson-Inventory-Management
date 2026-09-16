@@ -1,5 +1,5 @@
 /**
- * Converts "Categorized Inventory.xlsx" into the seed SQL used by
+ * Converts the clinic inventory spreadsheets into the seed SQL used by
  * backend/db/init/dump.sql.
  *
  *   cd backend && node db/import/xlsx-to-sql.js
@@ -8,13 +8,21 @@
  * lives in db/init/dump.sql, which embeds this file's output).
  *
  * ---------------------------------------------------------------------------
- * The spreadsheet is a visual grid, not a table: two side-by-side column
- * blocks (A-H and J-Q), each holding stacked category sections. Every section
- * starts with a banner row (the category name repeated across all 8 columns)
- * followed by a repeated header row. Rows are parsed per block, top to bottom,
- * carrying the most recent banner down as the category.
+ * There are two physical inventories, one workbook each (see SOURCES below).
+ * They share a layout, so one parser handles both; the workbook a row came
+ * from is recorded in "Category" ('Clinic' / 'Mobile'), which is what keeps
+ * the ~14 items stocked in both (Cavi Wipes, Drapes, Capes, Transfer
+ * Pipettes…) apart. "Location" is a physical spot staff fill in later, so
+ * imported rows carry the 'Unassigned' sentinel.
  *
- * Conventions decoded from the sheet (row 1 documents the colour coding:
+ * Each sheet is a visual grid, not a table: two side-by-side column blocks
+ * (A-H and J-Q), each holding stacked sections. Every section starts with a
+ * banner row (a heading repeated across all 8 columns) followed by a repeated
+ * header row; both are skipped. The sheets group items medically under those
+ * banners, but that grouping is not imported — Category records the inventory,
+ * not the kind of supply.
+ *
+ * Conventions decoded from the sheets (row 1 documents the colour coding:
  * "This color means that this identification does not exist, therefore common
  * code entered"):
  *   - Lot/Ref of "12345"  -> placeholder, stored as NULL
@@ -22,41 +30,47 @@
  *   - Blank expiry         -> genuinely unknown, stored as NULL / NoExpiry false
  *   - "Count By" = level   -> tracked by eyeball (high/medium/low), not counted
  *   - "Par Level" = no reorder -> never flag this item for restock
+ *   - Quantity "empty"     -> counted, and the count is zero
+ * The mobile sheet also has rows whose "Count By" says individual but whose
+ * Quantity is high/medium/low. The quantity column is the honest one there, so
+ * those rows are re-tracked as level items — the schema's inv_count_mode_check
+ * forbids carrying a count and a level at once.
  */
 
 const fs = require("fs");
 const path = require("path");
 const ExcelJS = require("exceljs");
 
-const XLSX = path.join(__dirname, "..", "..", "..", "Categorized Inventory.xlsx");
+const ROOT = path.join(__dirname, "..", "..", "..");
 const OUT = path.join(__dirname, "seed-inventory.sql");
 const SCHEMA = path.join(__dirname, "..", "schema.sql");
 const DUMP = path.join(__dirname, "..", "init", "dump.sql");
 
-// Category names as typed in the sheet -> normalised form stored in the DB.
-// (The sheet misspells "Miscallaneous" and uses inconsistent slash spacing.)
-const CATEGORY_MAP = {
-	"Needles/ Syringes": "Needles/Syringes",
-	"Cleaning/ PPE": "Cleaning/PPE",
-	"Wound/ Skin": "Wound/Skin",
-	Miscallaneous: "Miscellaneous",
-	"Procedure Room Supplies": "Procedure Room Supplies",
-	"Lab Supplies": "Lab Supplies",
-	Sutures: "Sutures",
-	Scalpels: "Scalpels",
-	"Biopsy Punches": "Biopsy Punches",
-};
+// The workbooks, and the Category each one's rows are stamped with.
+const SOURCES = [
+	{
+		file: "Categorized Inventory.xlsx",
+		sheet: "Inventory",
+		category: "Clinic",
+	},
+	{
+		file: "Categorized Mobile Clinic Inventory.xlsx",
+		sheet: "Sheet1",
+		category: "Mobile",
+	},
+];
 
 const PLACEHOLDER_ID = "12345"; // "identification does not exist" filler
 const NO_EXPIRY_SENTINEL = "2099-01-01";
 
-// Rows where one cell holds two physical lots. Each becomes two rows.
+// Rows where one cell holds two physical lots. Each becomes two rows. Keyed on
+// "<category>|<item name>" so a same-named row in the other workbook is safe.
 const MULTI_LOT_SPLITS = {
-	"ONE STEP- HCG 25/box": [
+	"Clinic|ONE STEP- HCG 25/box": [
 		{ lot: "0001133709", exp: "2027-05-25" },
 		{ lot: "0001162075", exp: "2027-08-13" },
 	],
-	"SIEMENS MULTISTIX 100/bottle… 2 in stock": [
+	"Clinic|SIEMENS MULTISTIX 100/bottle… 2 in stock": [
 		{ lot: "503041", exp: "2026-09-30", name: "SIEMENS MULTISTIX 100/bottle" },
 		{ lot: "506041", exp: "2026-12-31", name: "SIEMENS MULTISTIX 100/bottle" },
 	],
@@ -90,24 +104,23 @@ const parseQty = (raw) => {
 };
 
 const isLevel = (raw) => /^(high|medium|low)$/i.test(raw);
+const isEmptyWord = (raw) => /^empty$/i.test(raw);
 
-function readItems(ws) {
+function readItems(ws, category) {
 	const items = [];
 	for (const c0 of [1, 10]) {
-		let category = null;
 		for (let r = 3; r <= ws.rowCount; r++) {
 			const cells = [];
 			for (let c = c0; c < c0 + 8; c++) cells.push(norm(ws.getRow(r).getCell(c).value));
 			const name = cells[0];
 			if (!name) continue;
-			// Banner row: the category name repeated across the whole block.
-			if (cells.every((x) => x === name)) {
-				category = CATEGORY_MAP[name] || name;
-				continue;
-			}
+			// Banner row: one heading repeated across the whole block. Only the
+			// sheet's own medical grouping, which the DB does not store.
+			if (cells.every((x) => x === name)) continue;
 			if (name === "Item Name" && cells[1] === "Lot Number") continue; // header
 			items.push({
 				category,
+				row: r,
 				name,
 				lot: cells[1],
 				exp: cells[2],
@@ -122,8 +135,7 @@ function readItems(ws) {
 	return items;
 }
 
-function toRow(item, override = {}) {
-	const countBy = item.countBy === "level" ? "level" : item.countBy;
+function toRow(item, warn, override = {}) {
 	const lot = override.lot !== undefined ? override.lot : item.lot;
 	const expRaw = override.exp !== undefined ? override.exp : item.exp;
 
@@ -132,16 +144,27 @@ function toRow(item, override = {}) {
 	const expiry = noExpiry || !/^\d{4}-\d{2}-\d{2}$/.test(expRaw) ? null : expRaw;
 
 	// --- quantity: numeric+unit, or an ordinal level -----------------------
+	// A level word in the quantity column overrides "Count By": the mobile
+	// sheet has counted-looking rows the clinic actually eyeballs.
+	let countBy = item.countBy;
+	if (countBy !== "level" && isLevel(item.qty)) countBy = "level";
+
 	let quantity = null;
 	let quantityUnit = null;
 	let stockLevel = null;
 	if (countBy === "level") {
 		if (isLevel(item.qty)) stockLevel = item.qty.toLowerCase();
+		else if (item.qty) warn(item, `quantity ${JSON.stringify(item.qty)} is not a stock level`);
+	} else if (isEmptyWord(item.qty)) {
+		quantity = 0;
+		quantityUnit = countBy;
 	} else {
 		const q = parseQty(item.qty);
 		if (q) {
 			quantity = q.value;
 			quantityUnit = q.unit || countBy;
+		} else if (item.qty) {
+			warn(item, `quantity ${JSON.stringify(item.qty)} could not be read as a count`);
 		}
 	}
 
@@ -160,7 +183,13 @@ function toRow(item, override = {}) {
 		if (p) {
 			parMode = "count";
 			parQuantity = p.value;
-			parUnit = p.unit || countBy;
+			parUnit = p.unit || (countBy === "level" ? null : countBy);
+		} else if (item.par) {
+			// e.g. the literal word "level" with no level given: no threshold.
+			warn(
+				item,
+				`par level ${JSON.stringify(item.par)} not understood — no reorder threshold set`,
+			);
 		}
 	}
 
@@ -184,15 +213,24 @@ function toRow(item, override = {}) {
 }
 
 (async () => {
-	const wb = new ExcelJS.Workbook();
-	await wb.xlsx.readFile(XLSX);
-	const raw = readItems(wb.getWorksheet("Inventory"));
+	const warnings = [];
+	const warn = (item, message) =>
+		warnings.push(`${item.category} row ${item.row} — ${item.name}: ${message}`);
+
+	const raw = [];
+	for (const source of SOURCES) {
+		const wb = new ExcelJS.Workbook();
+		await wb.xlsx.readFile(path.join(ROOT, source.file));
+		const ws = wb.getWorksheet(source.sheet);
+		if (!ws) throw new Error(`${source.file}: no worksheet named "${source.sheet}"`);
+		raw.push(...readItems(ws, source.category));
+	}
 
 	const rows = [];
 	for (const item of raw) {
-		const split = MULTI_LOT_SPLITS[item.name];
-		if (split) split.forEach((o) => rows.push(toRow(item, o)));
-		else rows.push(toRow(item));
+		const split = MULTI_LOT_SPLITS[`${item.category}|${item.name}`];
+		if (split) split.forEach((o) => rows.push(toRow(item, warn, o)));
+		else rows.push(toRow(item, warn));
 	}
 
 	const COLS = [
@@ -211,14 +249,19 @@ function toRow(item, override = {}) {
 			sq(r.StockLevel), sq(r.ParMode), num(r.ParQuantity), sq(r.ParUnit),
 			sq(r.ParLevel),
 			"'Unassigned'", "'Imported'", // Location / Received By sentinels
-			sq(r.Supplier), "false",      // CLIAA not tracked in the source sheet
+			sq(r.Supplier), "false",      // CLIAA not tracked in the source sheets
 		].join(", ") + ")",
 	);
 
+	const byCategory = SOURCES.map(
+		(s) => `${s.category}=${rows.filter((r) => r.Category === s.category).length}`,
+	).join(", ");
+
 	const sql =
-		"--\n-- Seed data: generated from \"Categorized Inventory.xlsx\"\n" +
+		"--\n-- Seed data: generated from\n" +
+		SOURCES.map((s) => `--   "${s.file}"\n`).join("") +
 		"-- by backend/db/import/xlsx-to-sql.js — DO NOT EDIT BY HAND.\n" +
-		`-- ${rows.length} items across ${new Set(rows.map((r) => r.Category)).size} categories.\n--\n\n` +
+		`-- ${rows.length} items (${byCategory}).\n--\n\n` +
 		'INSERT INTO public."Primary_inventory"\n\t("' + COLS.join('", "') + '")\nVALUES\n' +
 		values.join(",\n") + ";\n";
 
@@ -256,4 +299,8 @@ function toRow(item, override = {}) {
 	console.log(`  null lot:        ${rows.filter((r) => !r.LotNumber).length}`);
 	console.log(`  null ref:        ${rows.filter((r) => !r.RefNumber).length}`);
 	console.log(`  unknown level:   ${rows.filter((r) => r.CountBy === "level" && !r.StockLevel).length}`);
+	if (warnings.length) {
+		console.log(`\n  ${warnings.length} cell(s) the sheets left ambiguous:`);
+		warnings.forEach((w) => console.log(`    - ${w}`));
+	}
 })();

@@ -642,7 +642,7 @@ export default function ViewForm() {
 							minWidth: 160,
 							"& .MuiOutlinedInput-root": { height: 34, fontSize: 13 },
 						}}>
-						<MenuItem value="all">All categories</MenuItem>
+						<MenuItem value="all">All inventories</MenuItem>
 						{CATEGORIES.map((c) => (
 							<MenuItem key={c} value={c}>
 								{c}

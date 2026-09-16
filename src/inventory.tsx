@@ -48,17 +48,10 @@ export const COUNT_BY: CountBy[] = [...COUNT_UNITS, "level"];
 export const STOCK_LEVELS: StockLevel[] = ["high", "medium", "low"];
 export const PAR_MODES: ParMode[] = ["count", "level", "none"];
 
-export const CATEGORIES = [
-	"Needles/Syringes",
-	"Sutures",
-	"Scalpels",
-	"Biopsy Punches",
-	"Cleaning/PPE",
-	"Wound/Skin",
-	"Procedure Room Supplies",
-	"Lab Supplies",
-	"Miscellaneous",
-];
+// Which of the two inventories an item belongs to: the fixed clinic or the
+// mobile clinic. Must match CATEGORIES in backend/src/services/inventoryService.ts,
+// which the API validates new entries against.
+export const CATEGORIES = ["Clinic", "Mobile"];
 
 // Sentinels written by the spreadsheet import for columns the sheet does not
 // carry. Rendered in a muted style so the gaps are visible and staff know what

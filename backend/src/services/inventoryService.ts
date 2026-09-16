@@ -5,17 +5,10 @@ export const COUNT_UNITS = ["individual", "box", "pack", "sleeve"] as const;
 export const COUNT_BY = [...COUNT_UNITS, "level"] as const;
 export const STOCK_LEVELS = ["high", "medium", "low"] as const;
 export const PAR_MODES = ["count", "level", "none"] as const;
-export const CATEGORIES = [
-	"Needles/Syringes",
-	"Sutures",
-	"Scalpels",
-	"Biopsy Punches",
-	"Cleaning/PPE",
-	"Wound/Skin",
-	"Procedure Room Supplies",
-	"Lab Supplies",
-	"Miscellaneous",
-] as const;
+// Which of the two inventories an item belongs to: the fixed clinic or the
+// mobile clinic. Keep in sync with CATEGORIES in src/inventory.tsx — the
+// /options endpoint serves this copy to the form.
+export const CATEGORIES = ["Clinic", "Mobile"] as const;
 
 export const inventoryService = {
 	async getAllItems() {
