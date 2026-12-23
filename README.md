@@ -1,70 +1,133 @@
-# Getting Started with Create React App
+# Clemson Rural Health Inventory
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A supply tracker for a rural health clinic and its mobile clinic. It replaced the Excel workbooks staff used to track 155 items. A stock count that took **4 hours in Excel now takes 15 minutes**.
 
-## Available Scripts
+![Inventory table with demo data](docs/screenshots/inventory.png)
 
-In the project directory, you can run:
+*Screenshots use made-up items.*
 
-### `npm start`
+## The problem
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The clinic kept two Excel files, one for the building and one for the mobile clinic. The files couldn't warn anyone when an item ran low or was about to expire, and a stock count took 4 hours.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+I pitched a replacement, built it as the only developer, and changed it based on feedback from the clinic's staff.
 
-### `npm test`
+## What it does
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+- **One table for both clinics.** Filter by clinic, and search by product, lot, or reference number.
+- **Check stock out.** Staff review the quantities before confirming. The app refuses to check out more than is in stock.
+- **Track by count or by level.** Some items are counted. Others, like cotton balls, are marked high, medium, or low.
+- **Daily alert email.** At 8:00 each morning, staff get an Excel report of items that expire within 7 days or have reached their reorder point. If nothing needs attention, no email is sent.
+- **History.** When an item is fully checked out, it moves to a history page with the date.
 
-### `npm run build`
+![Form for adding a new item](docs/screenshots/create.png)
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## How it works
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```mermaid
+flowchart LR
+    X[Clinic Excel files] -->|one-time import| D[(PostgreSQL)]
+    U[Staff browser<br/>React + Material UI] <-->|REST API| S[Express server<br/>TypeScript]
+    S <--> D
+    T[Windows Task Scheduler<br/>8:00 daily] --> R[Report job]
+    D --> R
+    R -->|Excel attachment| E[Email to staff]
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+| Part | Built with |
+|---|---|
+| Front end | React 19, TypeScript, Material UI, MUI Data Grid |
+| Back end | Node.js, Express, TypeScript |
+| Database | PostgreSQL 16 |
+| Reports | ExcelJS, Nodemailer |
+| Deployment | Docker Compose, or a Windows service with PowerShell scripts |
 
-### `npm run eject`
+## Problems worth reading about
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+**The first database key broke on real data.** I first identified each item by lot number and expiry date. In the clinic's own file, 14 of 109 rows collided. With the mobile clinic added, it was 40 of 155. Some rows had a placeholder lot number, some had none, and both clinics stock the same lots. I moved to UUID keys.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+**An item is counted or estimated, never both.** Database `CHECK` constraints enforce this, so a bug in the app can't save an item with both a count and a level.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+**Mismatched units would have caused false alerts.** Some items are stocked in boxes but reordered by the piece. Comparing "3 boxes" to "10 pieces" is meaningless, so the report lists those items on a separate sheet for staff to fix.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+## Run it
 
-## Learn More
+You need Node.js 22 and Docker.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```bash
+git clone https://github.com/AliShinde/Clemson-Inventory-Management.git
+cd Clemson-Inventory-Management
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+# 1. Settings: change DB_PASSWORD, and add Gmail details if you want the email report
+cp .env.example .env
 
-### Code Splitting
+# 2. Build the starting database from the Excel files
+cd backend
+npm ci
+node db/import/xlsx-to-sql.js
+cd ..
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+# 3. Start the app
+docker compose up -d --build
+```
 
-### Analyzing the Bundle Size
+Open http://localhost:5000.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+Do step 2 before step 3. Docker loads the starting data only the first time the database is created.
 
-### Making a Progressive Web App
+To send the alert report now instead of waiting for the schedule:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+```bash
+docker compose run --rm report
+```
 
-### Advanced Configuration
+<details>
+<summary>Run it without Docker</summary>
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+You need PostgreSQL 16 running locally. Use a new, empty database, because loading `dump.sql` drops and recreates the tables.
 
-### Deployment
+```bash
+createdb -U postgres inventory
+cp backend/.env.example backend/.env    # set DB_NAME=inventory and your password
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+cd backend
+npm ci
+node db/import/xlsx-to-sql.js
+psql -U postgres -d inventory -f db/init/dump.sql
+cd ..
 
-### `npm run build` fails to minify
+npm ci
+npm run build
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+cd backend
+npm start
+```
+
+</details>
+
+To schedule the daily report on Windows, run `deploy/register-report-task-docker.ps1` as an administrator. Backups, migrations, and schema notes are in [backend/db/README.md](backend/db/README.md).
+
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/inventoryDisplay` | List all items |
+| GET | `/api/inventoryOptions` | Allowed values for the form dropdowns |
+| POST | `/api/inventoryCreate` | Add an item |
+| PATCH | `/api/inventoryUpdate` | Check out counted items |
+| PATCH | `/api/inventoryStockLevel` | Set an item to high, medium, or low |
+| DELETE | `/api/inventoryDelete` | Delete items without saving them to history |
+| GET | `/api/historyDisplay` | List used-up items |
+| POST | `/api/runReport` | Run the alert report now |
+
+## Known limits and next steps
+
+- **Checkout is not safe for two people at once.** It reads the quantity and then writes it back without a transaction, so two checkouts of the same item at the same moment could lose one. This should be fixed first.
+- **There is no login.** The app is meant for a trusted clinic computer or network, not the public internet.
+- **There are no automated tests yet.** The checkout and alert rules need them most.
+
+## How it was built
+
+I worked with the clinic staff, designed the database, and directed Claude Code on much of the React and Node code.
+
+Built by [Aliraza Shinde](https://alishinde.github.io/aliraza_portfolio/).
