@@ -23,7 +23,7 @@ export default function Header() {
 				</Typography>
 				<Box
 					sx={{
-						width: 1,
+						width: "1px",
 						height: 20,
 						backgroundColor: "rgba(255,255,255,0.3)",
 						mx: 1.5,
@@ -31,7 +31,7 @@ export default function Header() {
 				/>
 				<Typography
 					variant="body2"
-					sx={{ opacity: 0.85, fontSize: "0.8rem" }}>
+					sx={{ color: "inherit", opacity: 0.85, fontSize: "0.8rem" }}>
 					Inventory Management
 				</Typography>
 			</Toolbar>
